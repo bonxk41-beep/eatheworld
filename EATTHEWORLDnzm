@@ -1,0 +1,260 @@
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+-- Hapus GUI lama jika skrip dijalankan ulang
+if PlayerGui:FindFirstChild("EatTheWorldControls") then
+	PlayerGui.EatTheWorldControls:Destroy()
+end
+
+-- 1. Membuat ScreenGui Utama
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "EatTheWorldControls"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = PlayerGui
+
+-- 2. Membuat Frame Latar Belakang
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = UDim2.new(0, 240, 0, 280)
+mainFrame.Position = UDim2.new(0.05, 0, 0.3, 0)
+mainFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.Parent = screenGui
+
+local uiCorner = Instance.new("UICorner")
+uiCorner.CornerRadius = UDim.new(0, 8)
+uiCorner.Parent = mainFrame
+
+-- Judul GUI
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Name = "Title"
+titleLabel.Size = UDim2.new(1, 0, 0, 35)
+titleLabel.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+titleLabel.Text = "Eat The World Menu"
+titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.TextSize = 14
+titleLabel.Parent = mainFrame
+
+local titleCorner = Instance.new("UICorner")
+titleCorner.CornerRadius = UDim.new(0, 8)
+titleCorner.Parent = titleLabel
+
+-- Status Aktif/Nonaktif
+local states = {
+	Sell = false,
+	SellTarget = false,
+	Grab = false,
+	Eat = false,
+	CollectCube = false
+}
+
+-- Fungsi Pembantu untuk Membuat Tombol Toggle
+local function createToggleButton(buttonName, displayText, yPos, stateKey, customWidth, onToggleCallback)
+	local widthScale = customWidth or 0.85
+	local button = Instance.new("TextButton")
+	button.Name = buttonName
+	button.Size = UDim2.new(widthScale, 0, 0, 35)
+	button.Position = UDim2.new(0.075, 0, 0, yPos)
+	button.BackgroundColor3 = Color3.fromRGB(180, 50, 50)
+	button.Text = displayText .. ": OFF"
+	button.TextColor3 = Color3.fromRGB(255, 255, 255)
+	button.Font = Enum.Font.GothamSemibold
+	button.TextSize = 12
+	button.Parent = mainFrame
+
+	local btnCorner = Instance.new("UICorner")
+	btnCorner.CornerRadius = UDim.new(0, 6)
+	btnCorner.Parent = button
+
+	local function updateVisual()
+		if states[stateKey] then
+			button.BackgroundColor3 = Color3.fromRGB(50, 180, 80)
+			button.Text = displayText .. ": ON"
+		else
+			button.BackgroundColor3 = Color3.fromRGB(180, 50, 50)
+			button.Text = displayText .. ": OFF"
+		end
+	end
+
+	button.MouseButton1Click:Connect(function()
+		states[stateKey] = not states[stateKey]
+		updateVisual()
+		if onToggleCallback then
+			onToggleCallback(states[stateKey])
+		end
+	end)
+
+	return button, updateVisual
+end
+
+-- 3. Membuat Masing-Masing Tombol & TextBox Target Size
+local updateSellVisual, updateSellTargetVisual
+
+local sellButton
+sellButton, updateSellVisual = createToggleButton("SellButton", "Auto Sell", 45, "Sell", 0.85, function(isOn)
+	if isOn and states.SellTarget then
+		states.SellTarget = false
+		updateSellTargetVisual()
+	end
+end)
+
+-- Tombol Auto Sell Target (Lebar 53%) + TextBox (Lebar 29%) di baris yang sama
+local sellTargetButton
+sellTargetButton, updateSellTargetVisual = createToggleButton("SellTargetButton", "Sell At", 90, "SellTarget", 0.53, function(isOn)
+	if isOn and states.Sell then
+		states.Sell = false
+		updateSellVisual()
+	end
+end)
+
+local targetSizeBox = Instance.new("TextBox")
+targetSizeBox.Name = "TargetSizeBox"
+targetSizeBox.Size = UDim2.new(0.29, 0, 0, 35)
+targetSizeBox.Position = UDim2.new(0.635, 0, 0, 90)
+targetSizeBox.BackgroundColor3 = Color3.fromRGB(50, 50, 60)
+targetSizeBox.Text = "100" -- Angka default awal
+targetSizeBox.PlaceholderText = "Size"
+targetSizeBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+targetSizeBox.PlaceholderColor3 = Color3.fromRGB(160, 160, 160)
+targetSizeBox.Font = Enum.Font.GothamBold
+targetSizeBox.TextSize = 13
+targetSizeBox.ClearTextOnFocus = false
+targetSizeBox.Parent = mainFrame
+
+local boxCorner = Instance.new("UICorner")
+boxCorner.CornerRadius = UDim.new(0, 6)
+boxCorner.Parent = targetSizeBox
+
+local grabButton = createToggleButton("GrabButton", "Auto Grab", 135, "Grab")
+local eatButton = createToggleButton("EatButton", "Auto Eat", 180, "Eat")
+local cubeButton = createToggleButton("CollectCubeButton", "Auto Collect Cube", 225, "CollectCube")
+
+-- Fungsi konversi singkatan angka (mendukung input seperti "500" maupun "1.5K", "2M")
+local function parseFormattedNumber(str)
+	if not str then return nil end
+	str = str:gsub(",", ""):upper()
+	local numPart, suffix = str:match("(%d+%.?%d*)([KMBT]?)")
+	local num = tonumber(numPart)
+	if not num then return nil end
+	
+	local multipliers = { K = 1e3, M = 1e6, B = 1e9, T = 1e12 }
+	if suffix and multipliers[suffix] then
+		num = num * multipliers[suffix]
+	end
+	return num
+end
+
+-- Fungsi untuk mengambil nilai Size pemain saat ini
+local function getCurrentPlayerSize()
+	local character = LocalPlayer.Character
+	
+	-- 1. Cek dari Attributes (Player / Character)
+	for _, target in ipairs({ LocalPlayer, character }) do
+		if target then
+			local attr = target:GetAttribute("Size") or target:GetAttribute("Mass") or target:GetAttribute("Weight")
+			if type(attr) == "number" then
+				return attr
+			end
+		end
+	end
+
+	-- 2. Cek dari leaderstats atau folder statistik pemain
+	for _, obj in ipairs(LocalPlayer:GetDescendants()) do
+		if obj:IsA("NumberValue") or obj:IsA("IntValue") then
+			local n = obj.Name:lower()
+			if n == "size" or n == "mass" or n == "weight" then
+				return obj.Value
+			end
+		end
+	end
+
+	-- 3. Cek dari Skala Ukuran Karakter (jika Size memengaruhi besar tubuh karakter)
+	if character and character:FindFirstChild("HumanoidRootPart") then
+		-- Beberapa gim menggunakan ukuran part atau skala karakter
+		local head = character:FindFirstChild("Head")
+		if head and head.Size.X > 2 then
+			-- Cadangan jika tidak ada data angka di stat
+		end
+	end
+
+	-- 4. Cek teks UI di layar yang menampilkan angka ukuran
+	for _, guiObj in ipairs(PlayerGui:GetDescendants()) do
+		if guiObj:IsA("TextLabel") and guiObj.Visible and not guiObj:IsDescendantOf(mainFrame) then
+			local text = guiObj.Text
+			-- Cari format "Size: 123" atau "123 / 500"
+			local curStr = text:match("[Ss]ize%s*:?%s*([%d%.,]+[KMBTkmbt]?)") or text:match("([%d%.,]+[KMBTkmbt]?)%s*/")
+			if curStr then
+				local val = parseFormattedNumber(curStr)
+				if val then return val end
+			end
+		end
+	end
+
+	return nil
+end
+
+-- Fungsi mendapatkan folder Events secara aman
+local function getEventsFolder()
+	local character = LocalPlayer.Character
+	if character then
+		return character:FindFirstChild("Events")
+	end
+	return nil
+end
+
+-- 4. Loop Eksekusi Utama (Sell, Sell At Target, Grab, Eat)
+task.spawn(function()
+	while task.wait(0.2) do
+		local events = getEventsFolder()
+		if events then
+			-- Auto Sell Terus-Menerus
+			if states.Sell and events:FindFirstChild("Sell") then
+				events.Sell:FireServer()
+			end
+
+			-- Auto Sell Sesuai Angka Target di TextBox
+			if states.SellTarget and events:FindFirstChild("Sell") then
+				local targetNum = parseFormattedNumber(targetSizeBox.Text)
+				local currentSize = getCurrentPlayerSize()
+
+				if targetNum and targetNum > 0 and currentSize and currentSize >= targetNum then
+					events.Sell:FireServer()
+					task.wait(0.5) -- Jeda singkat agar server memproses penjualan
+				end
+			end
+
+			-- Auto Grab
+			if states.Grab and events:FindFirstChild("Grab") then
+				local args = {false, false, false}
+				events.Grab:FireServer(unpack(args))
+			end
+
+			-- Auto Eat
+			if states.Eat and events:FindFirstChild("Eat") then
+				events.Eat:FireServer()
+			end
+		end
+	end
+end)
+
+-- 5. Loop Eksekusi Khusus Auto Collect Cube
+task.spawn(function()
+	while task.wait() do
+		if states.CollectCube then
+			local character = LocalPlayer.Character
+			local hrp = character and character:FindFirstChild("HumanoidRootPart")
+			if hrp then
+				for _, c in pairs(Workspace:GetChildren()) do
+					if c.Name == "Cube" and c:IsA("Part") then
+						c.CFrame = hrp.CFrame
+					end
+				end
+			end
+		end
+	end
+end)
